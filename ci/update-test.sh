@@ -19,6 +19,9 @@ expect() { # seconds, text
 build 0.0.1 "$W/VTSBillSender.exe"; build 0.0.2 "$W/two.exe"; go build -ldflags "-H windowsgui" -o "$W/broken.exe" ./tools/broken
 mkdir -p "$W/feed"; "$PY" -m http.server 8099 --bind 127.0.0.1 --directory "$W/feed" >/dev/null 2>&1 & FEED=$!
 trap 'get -X POST -H "X-VTS: 1" $U/api/stop >/dev/null; kill $FEED 2>/dev/null || true' EXIT
+echo ready > "$W/feed/ready"
+for i in $(seq 60); do [ "$(get http://127.0.0.1:8099/ready)" = ready ] && break; sleep 1; done
+[ "$(get http://127.0.0.1:8099/ready)" = ready ] || { echo "FAILED: the test server did not start"; exit 1; }
 ${RUN:-} "$W/VTSBillSender.exe" --background >/dev/null 2>&1 &
 expect 40 0.0.1
 echo "$(get $U/health)"
