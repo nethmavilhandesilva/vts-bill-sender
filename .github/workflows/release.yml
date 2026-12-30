@@ -1,0 +1,55 @@
+# Builds and tests every change. When the number in VERSION is new, it also makes a release,
+# and every shop PC installs that release by itself within about an hour.
+name: Build and release
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: release
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+          cache: false
+      - name: Test
+        run: go vet ./... && go test ./...
+      - name: Test updating on real Windows
+        run: bash ci/update-test.sh
+      - name: Is this a new version?
+        id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+        run: |
+          V=$(tr -d ' \r\n' < VERSION)
+          [[ $V =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::VERSION must look like 1.2.3"; exit 1; }
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          if gh release view "v$V" >/dev/null 2>&1; then
+            echo "::notice::v$V is already released. To send this change to the shop PCs, put a higher number in the file VERSION."
+          elif [ -z "$SIGNING_KEY" ]; then
+            echo "::error::Add the secret SIGNING_KEY first (Settings > Secrets and variables > Actions), then run this again."; exit 1
+          else
+            echo "new=yes" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build, sign and release
+        if: steps.v.outputs.new == 'yes'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          V: ${{ steps.v.outputs.version }}
+        run: |
+          CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -H windowsgui -X main.version=$V" -o VTSBillSender.exe .
+          go run ./tools/sign "$V" VTSBillSender.exe update.json
+          UPDATE_JSON=update.json go test -count=1 -run TestSignedRelease .
+          gh release create "v$V" VTSBillSender.exe update.json --target "$GITHUB_SHA" --title "Version $V" --notes "Shop PCs install this version by themselves."
