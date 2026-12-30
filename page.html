@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>VTS Bill Sender</title>
+<style>
+:root{--ink:#17231c;--soft:#5c6b62;--line:#d5ddd7;--bg:#f3f6f3;--go:#17653a;--bad:#a32a1c}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI","Nirmala UI",Arial,sans-serif}
+main{max-width:1080px;margin:0 auto;padding:20px 16px 60px}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+h1{font-size:23px;margin:0}h2{font-size:17px;margin:0 0 10px}
+#db{margin:14px 0;padding:12px 14px;border-radius:6px;background:#fff;border:1px solid var(--line);border-left:6px solid var(--go);overflow-wrap:anywhere}
+#db.bad{border-left-color:var(--bad)}
+section{background:#fff;border:1px solid var(--line);border-radius:6px;padding:16px;margin-bottom:16px}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:16px}
+.cols section{margin:0;min-width:0}.cols{margin-bottom:16px}
+label{display:block;margin:0 0 11px;font-weight:600}
+label small{display:block;font-weight:400;color:var(--soft)}
+input:not([type=checkbox]),textarea{width:100%;margin-top:3px;padding:8px 9px;border:1px solid #a9b6ad;border-radius:4px;font:inherit;background:#fff;color:inherit}
+label.tick{font-weight:400;display:flex;gap:8px;align-items:flex-start}label.tick input{margin-top:5px}
+button{font:inherit;padding:7px 14px;border:1px solid #8fa096;border-radius:4px;background:#fff;color:inherit;cursor:pointer}
+button.main{background:var(--go);border-color:var(--go);color:#fff;font-weight:600}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:3px solid #e0a100;outline-offset:1px}
+.scroll{overflow:auto;max-height:330px}
+table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--soft);font-weight:600;position:sticky;top:0;background:#fff}td.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td button{padding:2px 9px}.ok{color:var(--go)}.no{color:var(--bad)}.empty{color:var(--soft)}
+#bar{position:sticky;bottom:0;background:#fff;border:1px solid var(--line);border-radius:6px;padding:12px 16px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+#msg{flex:1;min-width:200px}
+dialog{border:1px solid #667;border-radius:6px;padding:14px;width:min(640px,94vw)}dialog iframe{width:100%;height:60vh;border:1px solid var(--line)}
+dialog pre{white-space:pre-wrap;background:var(--bg);padding:10px;max-height:20vh;overflow:auto;font:inherit}
+</style></head><body><main>
+<header><h1>VTS Bill Sender <small id="ver" style="font-size:14px;font-weight:400;color:var(--soft)"></small></h1><div style="display:flex;gap:8px;flex-wrap:wrap"><button id="update">Update now</button><button id="stop">Stop until next start</button><button id="off">Turn off completely</button></div></header>
+<div id="db" role="status">Loading…</div>
+<section><div style="display:flex;justify-content:space-between;gap:10px;align-items:baseline"><h2>Sent</h2><span><button id="report">Email unprinted report now</button> <button id="retry">Try failed ones again</button></span></div><div class="scroll" id="jobs"></div></section>
+<section><h2>Printed bills in VTS</h2><div class="scroll" id="bills"></div></section>
+<form id="f">
+<div class="cols">
+<section><h2>VTS database</h2>
+<label>Database file<input name="DBPath" required></label>
+<label>Database password<small data-has="HasDBPass"></small><input name="DBPass" type="password" autocomplete="new-password"></label>
+<label class="tick"><input type="checkbox" name="Reprints"><span>Also send when a bill is printed again</span></label>
+<label class="tick"><input type="checkbox" name="Autostart"><span>Start by itself when Windows starts</span></label><label class="tick"><input type="checkbox" name="AutoUpdate"><span>Install new versions by itself</span></label>
+<h2 style="margin-top:18px">Also email these</h2>
+<label class="tick"><input type="checkbox" name="SendHeld"><span>A customer bill that is held (left unprinted)</span></label>
+<label class="tick"><input type="checkbox" name="SendReport"><span>With each held bill, a report of all unprinted customer bills</span></label>
+<label class="tick"><input type="checkbox" name="SendSupplier"><span>Supplier bills: printed, or back to unprinted</span></label>
+<label class="tick"><input type="checkbox" name="SendAdjust"><span>Sales adjustments, and changes to a printed bill</span></label></section>
+<section><h2>Email</h2>
+<label>Send bills to<small>Separate addresses with a comma</small><textarea name="EmailTo" rows="2" required></textarea></label>
+<label>Send from (Gmail address)<input name="MailUser" type="email"></label>
+<label>Gmail app password<small data-has="HasMailPass">16 letters from myaccount.google.com/apppasswords, not the normal password</small><input name="MailPass" type="password" autocomplete="new-password"></label>
+<label>Mail server<input name="MailHost" required></label><label>Port<input name="MailPort" type="number" required></label>
+<button type="button" data-test="email">Send test email</button></section>
+<section><h2>SMS (Text.lk)</h2>
+<label>Send SMS to<small>Mobile numbers, separated with a comma</small><textarea name="SMSTo" rows="2" placeholder="0771234567, 0712345678"></textarea></label>
+<label>Text.lk API key<small data-has="HasSMSKey"></small><input name="SMSKey" type="password" autocomplete="new-password"></label>
+<label>Sender ID<small>The name approved by Text.lk</small><input name="SMSSender" maxlength="20"></label>
+<label class="tick"><input type="checkbox" name="SMSCodesOnly"><span>Item codes only, no Sinhala names (shorter, so cheaper)</span></label>
+<button type="button" data-test="sms">Send test SMS</button></section>
+<section><h2>Bill heading</h2>
+<label>Shop name<input name="ShopName"></label><label>Stall number<input name="Stall"></label><label>Address<input name="Address"></label><label>Telephone<input name="Phone"></label>
+<label>Names for new items<small>One on each line, for example: WAA = වම්බටු</small><textarea name="Names" rows="3"></textarea></label></section>
+</div>
+<div id="bar"><button class="main">Save</button><span id="msg" role="status"></span></div>
+</form>
+<dialog id="dlg"><iframe id="fr" title="Bill"></iframe><p style="margin:10px 0 4px"><b>SMS</b></p><pre id="sms"></pre><button id="close">Close</button></dialog>
+</main><script>
+const $=s=>document.querySelector(s),f=$('#f');let loaded=false,ver='',last={};
+const el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e};
+function msg(t,bad){$('#msg').textContent=t;$('#msg').className=bad?'no':'ok'}
+async function post(u,b){try{const r=await fetch(u,{method:'POST',headers:{'X-VTS':'1'},body:b});const j=await r.json();if(j.message)msg(j.message);return j.error}catch(e){return 'The program is not running. Open VTSBillSender.exe again.'}}
+function table(box,heads,rows,empty){const y=box.scrollTop;box.textContent='';if(!rows.length){box.append(el('p',empty,'empty'));return}
+ const t=el('table'),h=el('tr');heads.forEach(x=>h.append(el('th',x)));t.append(h);rows.forEach(r=>{const tr=el('tr');r.forEach(c=>{if(c instanceof Node)tr.append(c);else tr.append(el('td',c))});t.append(tr)});box.append(t);box.scrollTop=y}
+async function view(){let v;try{v=await (await fetch('/api/view')).json()}catch(e){$('#db').className='bad';$('#db').textContent='The program is not running. Open VTSBillSender.exe again.';return}
+ if(ver&&ver!=v.Version){location.reload();return}ver=v.Version;$('#ver').textContent='version '+ver;
+ const d=$('#db');d.className=v.DBError||!v.DBAt?'bad':'';d.textContent=v.DBError||(v.DBAt?'Watching VTS. Last read at '+v.DBAt+'.':'Opening the database…');
+ const k=JSON.stringify([v.Jobs,v.Bills]);if(k!==last){last=k;
+ table($('#jobs'),['What','Customer','Total (Rs.)','Time','Result'],(v.Jobs||[]).map(j=>{const c=el('td');(j.Tasks||[]).forEach(t=>c.append(el('div',(t.Done?'✓ Sent: ':t.Tries?'✗ ':'… Waiting: ')+t.To+(t.Error&&!t.Done?' – '+t.Error+(t.Stopped?'':' (will try again)'):''),t.Done?'ok':t.Tries?'no':'')));if(!(j.Tasks||[]).length)c.textContent='No email address or number filled in';if(j.Title){const w=el('td',j.Title);w.colSpan=3;return [w,j.Added,c]}return ['Bill '+j.No+(j.Reprint?' (reprint)':''),j.Customer,el('td',j.Total,'n'),j.Added,c]}),'Nothing sent yet. New bills appear here a few seconds after they are printed.');
+ table($('#bills'),['Bill','Customer','Total (Rs.)','Printed',''],(v.Bills||[]).map(b=>{const c=el('td'),p=el('button','View'),s=el('button','Send');s.style.marginLeft='6px';
+  p.onclick=async()=>{const q='?key='+encodeURIComponent(b.Key);$('#fr').src='/preview'+q;$('#sms').textContent=await (await fetch('/sms'+q)).text();$('#dlg').showModal()};
+  s.onclick=async()=>{if(s.textContent=='Send'){s.textContent='Send now?';setTimeout(()=>s.textContent='Send',4000);return}s.textContent='Send';const e=await post('/api/send?key='+encodeURIComponent(b.Key));msg(e||'Bill '+b.No+' is being sent.',e);view()};
+  c.append(p,s);c.style.whiteSpace='nowrap';return [b.No+(b.Reprint?' (reprint)':''),b.Customer,el('td',b.Total,'n'),b.Printed,c]}),'No printed bills in the database.')}
+ if(!loaded){loaded=true;fill(v)}}
+function fill(v){const c=v.Config;for(const e of f.elements){if(!e.name)continue;if(e.type=='checkbox')e.checked=e.name=='Autostart'?(v.Autostart||!c.HasDBPass):c[e.name];else if(e.type!='password')e.value=c[e.name]??'';else e.value=''}
+ document.querySelectorAll('[data-has]').forEach(s=>{s.dataset.t??=s.textContent;s.textContent=c[s.dataset.has]?'Saved. Leave empty to keep it.':s.dataset.t})}
+async function save(){const o={};for(const e of f.elements){if(e.name)o[e.name]=e.type=='checkbox'?e.checked:e.name=='MailPort'?+e.value:e.value}
+ const e=await post('/api/save',JSON.stringify(o));msg(e||'Saved.',e);if(!e){loaded=false;await view()}return !e}
+f.onsubmit=e=>{e.preventDefault();save()};
+document.querySelectorAll('[data-test]').forEach(b=>b.onclick=async()=>{if(!f.reportValidity()||!await save())return;b.disabled=true;msg('Sending test…');const e=await post('/api/test?kind='+b.dataset.test);msg(e||'Test sent. Check that it arrived.',e);b.disabled=false});
+$('#retry').onclick=async()=>{const e=await post('/api/retry');msg(e||'Trying again.',e);view()};
+$('#close').onclick=()=>$('#dlg').close();
+const twice=(id,ask,url)=>{const b=$(id),t=b.textContent;b.onclick=async()=>{if(b.textContent==t){b.textContent=ask;setTimeout(()=>b.textContent=t,5000);return}b.textContent=t;const e=await post(url);if(e)msg(e,1);setTimeout(view,900)}};
+twice('#stop','Stop now?','/api/stop');twice('#off','Stop and never start by itself?','/api/stop?forever=1');
+$('#update').onclick=async()=>{const b=$('#update');b.disabled=true;msg('Looking for a new version…');const e=await post('/api/update');if(e)msg(e,1);b.disabled=false};
+$('#report').onclick=async()=>{const e=await post('/api/report');msg(e||'The report is being sent.',e);view()};
+view();setInterval(view,3000);
+</script></body></html>
